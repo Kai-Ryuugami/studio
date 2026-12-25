@@ -14,6 +14,10 @@ os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 import imageio_ffmpeg
 from PIL import Image
 
+NEGATIVE = (
+    "flicker, inconsistent costume, blurry faces, duplicate limbs, text, "
+    "subtitles, static slideshow, distorted anatomy, split screen, character sheet"
+)
 FPS = 16
 CHUNK = 4 * FPS
 CONTEXT = 9
@@ -62,19 +66,14 @@ def prompts(job, count):
         )
 
 
-def load_model(size):
-    import torch
-    from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanVACEPipeline
+def model_path(size):
     from huggingface_hub import snapshot_download
 
-    cuda = torch.cuda.is_available()
-    if size == "14" and not cuda:
-        raise ValueError("Ultra requires a CUDA GPU. Select Draft or Studio.")
     model = f"Wan-AI/Wan2.1-VACE-{size}B-diffusers"
-    options = dict(
-        repo_id=model,
-        revision=REVISIONS[size],
-        allow_patterns=[
+    options = {
+        "repo_id": model,
+        "revision": REVISIONS[size],
+        "allow_patterns": [
             "model_index.json",
             "scheduler/*",
             "tokenizer/*",
@@ -82,7 +81,7 @@ def load_model(size):
             "transformer/*",
             "vae/*",
         ],
-    )
+    }
     report(f"Checking local Wan {size}B weights")
     # A marker distinguishes a completed download from a partially cached snapshot.
     from huggingface_hub.constants import HF_HUB_CACHE
@@ -96,6 +95,17 @@ def load_model(size):
         )
         path = snapshot_download(**options, max_workers=2)
         marker.touch()
+    return path
+
+
+def load_model(size):
+    import torch
+    from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanVACEPipeline
+
+    cuda = torch.cuda.is_available()
+    if size == "14" and not cuda:
+        raise ValueError("Ultra requires a CUDA GPU. Select Draft or Studio.")
+    path = model_path(size)
     report("Loading model on " + ("CUDA" if cuda else "CPU • very slow"))
     dtype = (
         torch.bfloat16 if not cuda or torch.cuda.is_bf16_supported() else torch.float16
@@ -141,8 +151,7 @@ def generate(pipe, refs, context, prompt, frames, profile, seed, progress):
         prompt=prompt,
         reference_images=refs,
         **conditions,
-        negative_prompt="flicker, inconsistent costume, blurry faces, duplicate limbs, text, "
-        "subtitles, static slideshow, distorted anatomy, split screen, character sheet",
+        negative_prompt=NEGATIVE,
         num_frames=total,
         width=width,
         height=height,
@@ -187,7 +196,7 @@ def render(root, job, loader=load_model):
         if pipe is None:
             pipe = loader(size)
 
-        def progress(step, steps):
+        def progress(step, steps, i=i, frames=frames):
             report(
                 f"Segment {i + 1}/{count} · step {step}/{steps}",
                 percent=int(99 * (i * CHUNK + frames * step / steps) / length),
@@ -244,8 +253,9 @@ def render(root, job, loader=load_model):
         "copy",
         "-movflags",
         "+faststart",
-        str(root / "final.mp4"),
+        str(root / "assembling.mp4"),
     )
+    (root / "assembling.mp4").replace(root / "final.mp4")
 
 
 if __name__ == "__main__":

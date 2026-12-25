@@ -101,3 +101,32 @@ class RenderTest(unittest.TestCase):
             reader = render.imageio_ffmpeg.read_frames(film)
             self.assertEqual(next(reader)["size"], (1280, 720))
             reader.close()
+
+    @patch.dict(render.PROFILES, {"Test": (32, 16, 2, "test")})
+    def test_colab_stages(self):
+        from colab_worker import staged
+
+        job = dict(
+            scene="Run. Jump.",
+            seconds=8,
+            seed=1,
+            mood="Action",
+            profile="Test",
+            resolution="720p",
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            snapshot = root / "snapshot"
+            tiny().save_pretrained(snapshot)
+            Image.new("RGB", (64, 64), "red").save(root / "ref0.jpg")
+            worker = staged(
+                str(snapshot),
+                render.prompts(job, 2),
+                torch.device("cpu"),
+                torch.float16,
+            )
+            render.render(root, job, lambda _: worker)
+            self.assertEqual(
+                render.imageio_ffmpeg.count_frames_and_secs(str(root / "final.mp4")),
+                (128, 8),
+            )
