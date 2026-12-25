@@ -1,8 +1,24 @@
 # Kairo Anime Studio
 
-Turn character art and a scene description into a **4–120 second** silent anime MP4 on your own computer. No paid API, account or key is required. The app uses [Wan 2.1 VACE 1.3B](https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers) and optionally [Wan 2.1 VACE 14B](https://huggingface.co/Wan-AI/Wan2.1-VACE-14B-diffusers). Both checkpoints are Apache 2.0. Your computer supplies the processing power, storage and electricity.
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kai-Ryuugami/studio/blob/main/Kairo.ipynb)
+
+Turn character art and a scene description into a **4–120 second** silent anime MP4. Use Google Colab in your browser or run locally. Both options use open-source Wan 2.1 VACE models and require no paid API key.
+
+## Run in your browser
+
+1. Click **Open in Colab**, sign in to Google and check **Runtime → Change runtime type → T4 GPU**.
+2. Enter your scene and press **▶** on the form. Review the GitHub notebook warning and choose one to three drawings together when prompted. Start with **4 seconds · Draft**.
+3. Keep the notebook open. The MP4 downloads automatically. If your browser blocks it, look for `final.mp4` inside the printed take folder.
+
+The badge opens the notebook in one click. Google requires you to start execution. No Node.js setup or local GPU is needed. The notebook downloads [Wan VACE 1.3B](https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers) (about 19 GB) to the Google runtime. It encodes text before loading the video model to reduce peak memory. Draft and Studio are available. Ultra stays local.
+
+**Longer scenes** · Try 12 or 16 seconds next. For longer work, select **Save_to_Drive** before rendering to keep the input art, prompt, checkpoints and MP4 in **My Drive → Kairo Studio**. After a disconnect, select both **Save_to_Drive** and **Resume_latest** and run the form again. Only completed segments are reused. A fresh runtime downloads the weights again.
+
+**Privacy and availability** · Google processes the files in Colab. Temporary files disappear when the runtime is deleted. Drive storage is optional and needs your authorization. Free GPU availability and session length vary. A 120-second take may require multiple sessions. [Colab usage limits](https://research.google.com/colaboratory/faq.html#resource-limits)
 
 ## Start here
+
+For **local installation** your computer supplies the processing power, storage and electricity. The local app also supports [Wan VACE 14B](https://huggingface.co/Wan-AI/Wan2.1-VACE-14B-diffusers). Both checkpoints are Apache 2.0.
 
 Use a 64-bit Windows or Linux computer with [Node.js 24 LTS](https://nodejs.org/) and [Python 3.12](https://www.python.org/downloads/) including pip and venv. Python 3.10–3.12 is supported. An NVIDIA GPU with a current CUDA-compatible driver is strongly recommended. CPU rendering can take hours or longer per segment and requires substantial RAM.
 
