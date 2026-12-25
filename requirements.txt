@@ -1,0 +1,9 @@
+diffusers==0.36.0
+transformers==4.57.3
+accelerate==1.12.0
+huggingface-hub==0.36.0
+ftfy==6.3.1
+sentencepiece==0.2.1
+protobuf>=5,<7
+pillow>=11,<13
+imageio-ffmpeg==0.6.0

@@ -198,3 +198,28 @@ video {
     padding: 18px;
   }
 }
+progress {
+  width: 100%;
+  accent-color: #ff876c;
+}
+#detail {
+  font-size: 14px;
+  color: #ffd5c9;
+}
+.hint {
+  margin: -14px 0 22px;
+}
+#estimate {
+  margin-bottom: 10px;
+  color: #ffb7a6;
+}
+section,
+.row label {
+  min-width: 0;
+}
+.bar {
+  flex-wrap: wrap;
+}
+#connection {
+  text-align: right;
+}

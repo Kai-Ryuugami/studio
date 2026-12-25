@@ -36,13 +36,30 @@ $("#design").onchange = (e) => {
     return img.src;
   });
 };
+function estimate() {
+  const model = {
+    Draft: "Wan 1.3B · 512×288 · 19 GB",
+    Studio: "Wan 1.3B · 832×480 · 19 GB",
+    Ultra: "Wan 14B · 1280×720 · CUDA required · 75 GB",
+  }[$("#profile").value];
+  const segments = Math.ceil(Number($("#seconds").value) / 4);
+  $("#estimate").textContent =
+    model +
+    " first download · " +
+    segments +
+    (segments === 1 ? " segment" : " linked segments");
+}
+$("#profile").onchange = $("#seconds").onchange = estimate;
+estimate();
 async function refresh() {
   try {
     const { ready, takes } = await (await fetch("/takes")).json();
-    $("#connection").textContent = ready ? "● VEO 3.1" : "○ SETUP REQUIRED";
+    $("#connection").textContent = ready
+      ? "● WAN VACE · LOCAL"
+      : "○ SETUP REQUIRED";
     if (!ready)
       msg.textContent =
-        "Add GEMINI_API_KEY to .env and restart the studio. See README for setup.";
+        "Run npm run setup and restart the studio. See README for setup.";
     const busy = takes.some((t) => t.state === "Rendering");
     go.disabled = !ready || busy || submitting;
     go.textContent = busy ? "Rendering…" : "✦　Generate animation";
@@ -57,16 +74,56 @@ async function refresh() {
     $("#slate").hidden = done;
     $("#slate").textContent =
       current.state === "Rendering"
-        ? "RENDERING　 /　 VEO 3.1"
+        ? "RENDERING　 /　 WAN VACE"
         : "RENDER STOPPED";
     $("#info").textContent =
-      current.state + " · " + current.resolution + " · " + current.mood;
+      current.state +
+      " · " +
+      (current.seconds || 8) +
+      "s · " +
+      current.resolution +
+      " · " +
+      current.mood;
+    const running = current.state === "Rendering";
+    $("#status").hidden = done;
+    $("#detail").textContent = current.message || current.state;
+    const bar = $("progress");
+    if (current.percent) bar.value = current.percent;
+    else bar.removeAttribute("value");
+    bar.hidden = !running;
+    const control = $("#control");
+    control.hidden =
+      !running &&
+      !(current.profile && ["Paused", "Failed"].includes(current.state));
+    control.disabled = !ready || (!running && busy);
+    control.textContent = running ? "Pause render" : "Resume render";
+    control.onclick = async () => {
+      control.disabled = true;
+      try {
+        const result = await fetch(
+          "/takes/" + current.id + (running ? "/pause" : "/resume"),
+          { method: "POST", headers: { "X-Studio": "1" } },
+        );
+        if (!result.ok)
+          msg.textContent =
+            "Could not change render status. Check the active take.";
+      } catch {
+        msg.textContent = "Check the studio server.";
+      }
+      await refresh();
+    };
     if (done && video.dataset.id !== current.id) {
       $("a").href = video.src = "/film/" + current.id;
       $("a").download = "Kairo-" + current.id.slice(0, 8) + ".mp4";
       video.dataset.id = current.id;
     }
     if (!done) video.pause();
+    const fingerprint = JSON.stringify([
+      current.id,
+      takes.map((t) => [t.id, t.state]),
+    ]);
+    if ($("#library").dataset.key === fingerprint) return;
+    $("#library").dataset.key = fingerprint;
     $("#library").replaceChildren(
       ...takes.map((t, i) => {
         const b = document.createElement("button"),
@@ -75,6 +132,10 @@ async function refresh() {
           "TAKE " +
           (takes.length - i) +
           "　 /　 " +
+          (t.seconds || 8) +
+          "s · " +
+          (t.profile || "Legacy") +
+          " · " +
           t.mood +
           " · " +
           t.resolution +
@@ -101,7 +162,7 @@ form.onsubmit = async (e) => {
     return;
   }
   submitting = go.disabled = true;
-  msg.textContent = "Sending references…";
+  msg.textContent = "Preparing artwork…";
   try {
     const res = await fetch("/takes", {
       method: "POST",
@@ -119,4 +180,4 @@ form.onsubmit = async (e) => {
   }
 };
 await refresh();
-setInterval(refresh, 5000);
+setInterval(refresh, 2000);

@@ -1,8 +1,8 @@
 import express from "express";
 import multer from "multer";
 import sharp from "sharp";
-import { GoogleGenAI } from "@google/genai";
-import { setTimeout as wait } from "node:timers/promises";
+import { run, available } from "./local.mjs";
+import { rmSync } from "node:fs";
 import {
   mkdirSync,
   readFileSync,
@@ -14,18 +14,10 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const upload = multer({
-  limits: { files: 3, fileSize: 10485760, fields: 4, fieldSize: 10000 },
+  limits: { files: 3, fileSize: 10485760, fields: 5, fieldSize: 10000 },
 });
-const directions = {
-  Cinema:
-    "Use a restrained dolly and layered parallax, motivated rim lighting, rich blacks and luminous highlights.",
-  Action:
-    "Track the movement low and close. Stage a clear wind-up, explosive acceleration, a sharp impact pose and weighted follow-through.",
-  Drama:
-    "Ease from medium framing into a still close-up. Capture small changes of gaze, breath and expression in soft bounced light.",
-};
-
-export function studio(ai, dir = "renders", interval = 10000) {
+const durations = [4, 8, 12, 16, 20, 30, 45, 60, 90, 120];
+export function studio(worker, dir = "renders") {
   const app = express();
   mkdirSync(dir, { recursive: true });
   const db = resolve(dir, "takes.json");
@@ -34,9 +26,15 @@ export function studio(ai, dir = "renders", interval = 10000) {
     writeFileSync(db + ".tmp", JSON.stringify(takes));
     renameSync(db + ".tmp", db);
   }
-  for (const t of takes)
-    if (t.state === "Rendering")
-      t.state = "Interrupted. Check Google usage before retrying.";
+  const folder = (t) => resolve(dir, t.id);
+  for (const t of takes) {
+    if (t.state === "Rendering") {
+      t.state = existsSync(resolve(folder(t), "job.json"))
+        ? "Paused"
+        : "Interrupted";
+      t.message = "Server restarted";
+    }
+  }
   app.use((req, res, next) => {
     if (
       !["localhost", "127.0.0.1"].includes(req.hostname) ||
@@ -50,122 +48,146 @@ export function studio(ai, dir = "renders", interval = 10000) {
     next();
   });
   app.use(express.static("public"));
-  app.get("/takes", (req, res) => res.json({ ready: !!ai, takes }));
+  app.get("/takes", (req, res) => res.json({ ready: !!worker, takes }));
   app.get("/film/:id", (req, res) => {
     const t = takes.find((t) => t.id === req.params.id && t.state === "Ready");
     if (!t) return res.sendStatus(404);
     res.sendFile(resolve(dir, t.id + ".mp4"));
   });
-  let busy = false;
+  let active;
+  async function launch(t) {
+    const controller = new AbortController();
+    active = { id: t.id, controller };
+    t.state = "Rendering";
+    t.message = "Starting local worker";
+    try {
+      save();
+      await worker(
+        folder(t),
+        ({ message, percent }) => {
+          t.message = message;
+          if (Number.isFinite(percent)) t.percent = percent;
+        },
+        controller.signal,
+      );
+      renameSync(resolve(folder(t), "final.mp4"), resolve(dir, t.id + ".mp4"));
+      t.state = "Ready";
+      t.percent = 100;
+      t.message = "";
+    } catch (err) {
+      t.state = controller.signal.aborted ? "Paused" : "Failed";
+      t.message = controller.signal.aborted
+        ? "Resume from the last completed segment."
+        : err.message;
+    } finally {
+      active = null;
+      save();
+      if (t.state === "Ready")
+        rmSync(folder(t), { recursive: true, force: true });
+    }
+  }
+
+  app.post("/takes/:id/:action", (req, res) => {
+    const t = takes.find((t) => t.id === req.params.id);
+    if (!t) return res.sendStatus(404);
+    if (req.params.action === "pause" && active?.id === t.id) {
+      active.controller.abort();
+      return res.sendStatus(202);
+    }
+    if (
+      req.params.action === "resume" &&
+      worker &&
+      !active &&
+      ["Paused", "Failed"].includes(t.state) &&
+      existsSync(resolve(folder(t), "job.json"))
+    ) {
+      launch(t);
+      return res.sendStatus(202);
+    }
+    res.sendStatus(409);
+  });
   app.post("/takes", upload.array("design", 3), async (req, res) => {
-    if (!ai)
-      return res.status(503).send("Set GEMINI_API_KEY in .env and restart.");
-    if (busy) return res.status(409).send("A take is already rendering.");
-    const { scene, mood = "Cinema", resolution = "1080p" } = req.body;
+    if (!worker) return res.status(503).send("Run npm run setup and restart.");
+    if (active) return res.status(409).send("A take is already rendering.");
+    const {
+      scene,
+      mood = "Cinema",
+      resolution = "1080p",
+      profile = "Studio",
+      seconds = "16",
+    } = req.body;
     if (
       typeof scene !== "string" ||
       !scene.trim() ||
       scene.length > 2000 ||
       !req.files?.length ||
-      typeof mood !== "string" ||
-      !Object.hasOwn(directions, mood) ||
-      !["720p", "1080p"].includes(resolution)
+      !["Cinema", "Action", "Drama"].includes(mood) ||
+      !["720p", "1080p"].includes(resolution) ||
+      !["Draft", "Studio", "Ultra"].includes(profile) ||
+      typeof seconds !== "string" ||
+      !durations.includes(Number(seconds))
     )
-      return res.status(400).send("Check your scene and character design.");
-    busy = true;
-    const refs = [];
-    try {
-      for (const file of req.files) {
-        const img = sharp(file.buffer, { limitInputPixels: 32000000 });
-        if (!["png", "jpeg", "webp"].includes((await img.metadata()).format))
-          throw Error();
-        const bytes = await img
-          .rotate()
-          .resize(1800, 1800, { fit: "inside", withoutEnlargement: true })
-          .flatten({ background: "white" })
-          .jpeg({ quality: 96 })
-          .toBuffer();
-        refs.push({
-          image: {
-            imageBytes: bytes.toString("base64"),
-            mimeType: "image/jpeg",
-          },
-          referenceType: "ASSET",
-        });
-      }
-    } catch {
-      busy = false;
       return res
         .status(400)
-        .send("Use valid JPEG, PNG or WebP images under 32 megapixels.");
-    }
+        .send("Check your scene, settings and character design.");
     const t = {
       id: crypto.randomUUID(),
       scene,
       mood,
       resolution,
-      state: "Rendering",
+      seconds: Number(seconds),
+      profile,
+      seed: crypto.getRandomValues(new Uint32Array(1))[0],
       date: Date.now(),
+      percent: 0,
     };
-    takes.unshift(t);
+    active = { preparing: true };
     try {
-      save();
-      res.status(202).json(t);
-      let operation = await ai.models.generateVideos({
-        model: process.env.VEO_MODEL || "veo-3.1-generate-preview",
-        prompt: [
-          "Original theatrical Japanese 2D anime. Preserve the reference character’s face, silhouette, colors and costume throughout. Stage the character in the scene, omit the design sheet.",
-          scene,
-          directions[mood],
-          "One continuous shot with a clear opening pose, readable action and a decisive final hold. Precise tapered ink lines, crisp two-tone cel shadows, painted environments, stable anatomy, articulated body motion, hair and cloth reacting to inertia. Synchronize environmental sound and foley.",
-        ].join("\n"),
-        config: {
-          referenceImages: refs,
-          aspectRatio: "16:9",
-          resolution,
-          durationSeconds: 8,
-          numberOfVideos: 1,
-          negativePrompt:
-            "flicker, soft focus, distorted hands, duplicate limbs, identity drift, subtitles, text, static slideshow, 3D plastic surfaces",
-        },
-      });
-      while (!operation.done) {
-        if (Date.now() - t.date > 1800000) throw Error();
-        await wait(interval);
-        operation = await ai.operations.getVideosOperation({ operation });
+      mkdirSync(folder(t));
+      for (const [i, file] of req.files.entries()) {
+        const img = sharp(file.buffer, { limitInputPixels: 32000000 });
+        const meta = await img.metadata();
+        if (
+          !["png", "jpeg", "webp"].includes(meta.format) ||
+          Math.min(meta.width, meta.height) < 16
+        )
+          throw Error();
+        await img
+          .rotate()
+          .resize(1800, 1800, { fit: "inside", withoutEnlargement: true })
+          .flatten({ background: "white" })
+          .jpeg({ quality: 96 })
+          .toFile(resolve(folder(t), "ref" + i + ".jpg"));
       }
-      const video = operation.response?.generatedVideos?.[0]?.video;
-      if (!video)
-        t.state =
-          "No video returned. Check content restrictions and model access.";
-      else {
-        await ai.files.download({
-          file: video,
-          downloadPath: resolve(dir, t.id + ".mp4"),
-        });
-        t.state = "Ready";
-      }
-    } catch (e) {
-      t.state =
-        e.status === 429
-          ? "Quota exceeded. Check Google billing."
-          : "Render failed. Check API access, model and usage before retrying.";
-      if (!res.headersSent) res.status(500).send("Cannot save take.");
-    } finally {
-      busy = false;
-      save();
+      writeFileSync(resolve(folder(t), "job.json"), JSON.stringify(t));
+    } catch {
+      active = null;
+      rmSync(folder(t), { recursive: true, force: true });
+      return res
+        .status(400)
+        .send(
+          "Could not save artwork. Check disk space and use valid JPEG, PNG or WebP images under 32 megapixels.",
+        );
     }
+    takes.unshift(t);
+    launch(t);
+    res.status(202).json(t);
   });
   app.use((err, req, res, next) =>
     res.status(400).send("Choose up to three images, 10 MB each."),
   );
+  app.locals.stop = () => active?.controller?.abort();
   return app;
 }
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  studio(apiKey ? new GoogleGenAI({ apiKey }) : null).listen(
-    3000,
-    "127.0.0.1",
-    () => console.log("Studio at http://127.0.0.1:3000"),
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const app = studio(available() ? run : null);
+  const server = app.listen(3000, "127.0.0.1", () =>
+    console.log("Studio at http://127.0.0.1:3000"),
   );
+  for (const event of ["SIGINT", "SIGTERM"])
+    process.once(event, () => {
+      app.locals.stop();
+      server.close();
+    });
 }

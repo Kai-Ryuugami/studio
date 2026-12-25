@@ -1,26 +1,56 @@
 # Kairo Anime Studio
 
-Create an eight-second 16:9 anime shot from character art and a scene description. The local Node app sends up to three reference images to Google Veo 3.1. Default output is 1080p. Choose 720p for drafts.
+Turn character art and a scene description into a **4–120 second** silent anime MP4 on your own computer. No paid API, account or key is required. The app uses [Wan 2.1 VACE 1.3B](https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers) and optionally [Wan 2.1 VACE 14B](https://huggingface.co/Wan-AI/Wan2.1-VACE-14B-diffusers). Both checkpoints are Apache 2.0. Your computer supplies the processing power, storage and electricity.
 
-## First launch
+## Start here
 
-Install [Node.js 24 LTS](https://nodejs.org/) and get a [Gemini API key](https://aistudio.google.com/apikey) for a billed project with [Veo access](https://ai.google.dev/gemini-api/docs/video). Review [pricing](https://ai.google.dev/gemini-api/docs/pricing) before rendering. Each submission requests one paid video.
+Use a 64-bit Windows or Linux computer with [Node.js 24 LTS](https://nodejs.org/) and [Python 3.12](https://www.python.org/downloads/) including pip and venv. Python 3.10–3.12 is supported. An NVIDIA GPU with a current CUDA-compatible driver is strongly recommended. CPU rendering can take hours or longer per segment and requires substantial RAM.
 
-1. Download and extract this repository or clone it. Open a terminal in its root folder.
-2. Run `npm ci`.
-3. Create a plain text file named `.env` beside package.json with one line, `GEMINI_API_KEY=your_key_here`. Replace the placeholder privately. Never commit your key.
-4. Run `npm start` and open http://127.0.0.1:3000. Keep the terminal running through download.
+1. [Download the source](https://github.com/Kai-Ryuugami/studio/archive/refs/heads/main.zip), extract it and open a terminal in the folder containing package.json. If updating a Git checkout, pull main first. Existing local takes in renders/ remain playable. The previous .env file is no longer read.
+2. Run these commands in order.
 
-## Direct a shot
+```sh
+npm ci
+npm run setup
+npm start
+```
 
-Upload one clean character drawing or select front, profile and three-quarter views of the same character together. Use JPG, PNG or WebP up to 10 MB and 32 megapixels each. Describe one action and where it ends. For example, “A gust scatters the letters across a station platform. She catches the last envelope against her chest as the train rushes by.”
+3. Open **http://127.0.0.1:3000**. On subsequent launches, run only `npm start`.
+4. Select one to three clear drawings of the same character, describe the action and click **Generate animation**. For a hardware check, start with **Draft** and **4 sec**. Each input can be a JPG, PNG or WebP up to 10 MB and 32 megapixels.
 
-Cinema emphasizes depth and lighting. Action emphasizes timing and follow-through. Drama favors facial acting. Choose Generate animation, then select a take to play or download its MP4. Reuse the same references for the next shot. Motion, audio, resolution support and likeness depend on the model. This is a shot generator with a take library. Assemble longer sequences in a video editor.
+Setup creates an isolated Python environment and installs PyTorch, Diffusers and bundled FFmpeg. The first render downloads the selected public weights from Hugging Face. Keep the terminal open. Subsequent renders reuse the cached weights and can run offline. No prompts or artwork are uploaded to the model host.
 
-## Storage and troubleshooting
+## Choose a preset
 
-The app binds to loopback for one local user. GitHub hosts the source. Do not expose the server publicly. The browser remembers the last scene in local storage. Uploads are normalized in memory and sent with the prompt to Google. The server saves prompts and MP4s under renders/ until you remove that folder with the server stopped. Back up any takes you want first.
+| Preset | Model | Generated pixels | Steps | Approx. weight download |
+| --- | --- | --- | --- | --- |
+| Draft | 1.3B | 512 × 288 | 18 | 19 GB |
+| Studio (default) | 1.3B | 832 × 480 | 30 | Same files as Draft |
+| Ultra | 14B | 1280 × 720 | 35 | 75 GB |
 
-If generation fails, check your region, project quota, billing and model availability. The default model is veo-3.1-generate-preview. Override VEO_MODEL in .env if Google changes the ID to another reference-compatible version. Restart after configuration changes. Closing the tab is fine. Stopping the server interrupts retrieval and does not cancel billing. Check usage before resubmitting after a failure or 30-minute timeout.
+Allow additional space for dependencies, temporary files and exports. For the smaller model, plan for 32 GB system RAM and a CUDA GPU with 16 GB VRAM as a starting point. These are estimates. Ultra requires CUDA and substantially more memory. On limited VRAM, try sequential offload below. All outputs are 16 fps H.264. FFmpeg scales and center-crops to 16:9 at 720p or 1080p. Enlargement cannot create native 1080p detail. Wan VACE does not generate sound.
 
-Run `npm test` for a local HTTP integration test with a simulated provider. No credits needed.
+## Direct longer scenes
+
+Start with the default 16 seconds. One description works, or write a sequence of actions on separate lines. For example, use the following four lines for four linked segments.
+
+> A courier leans into the wind on a rooftop at sunset. A paper crane glides into view.
+>
+> The courier reaches up and catches the crane with both hands.
+>
+> A blue flash reflects in the courier's eyes as they look up.
+>
+> The camera eases back as the courier faces the distant skyline.
+>
+
+Cinema favors depth and lighting, Action favors dynamic tracking, and Drama favors expressions. Kairo distributes the lines or sentences in order across segments of up to four seconds. Short prompts may span several segments. Each segment uses the original art and, after the opening, the last nine frames as masked context. Only newly generated frames enter the final video. A two-minute take needs 30 generations. Character likeness and motion may drift across joins. Review short drafts before committing to a long take.
+
+**Pause render** stops the current worker. **Resume render** reuses completed segments and restarts the unfinished one. You can close the browser while the server runs. Use the take library to reopen a render or download a completed MP4.
+
+## Local files and troubleshooting
+
+- Run one server on loopback only. It stores metadata and MP4s under `renders/`. Paused and failed jobs keep normalized reference images and checkpoints there for resuming. Successful jobs remove their working files. The browser keeps the last scene in local storage. Keep private material out of Git.
+- Model files use the standard Hugging Face cache. Set `HF_HOME` to a large drive before starting if needed. If a download is interrupted, check the terminal, free disk space and resume.
+- If setup finds the wrong Python, set `KAIRO_PYTHON` to the Python 3.12 executable before setup. CUDA 12.8 wheels are selected when nvidia-smi detects a GPU. Set `KAIRO_TORCH` to `cu126` or `cpu` before a fresh setup to override.
+- For GPU memory errors, stop the server and launch with `KAIRO_LOW_VRAM=1 npm start` on Linux or `$env:KAIRO_LOW_VRAM="1"; npm start` in PowerShell. This trades speed for lower GPU memory use. If necessary, create a new take with Draft.
+- Run `npm test` for HTTP and library tests. Run `.venv/bin/python -m unittest test_render` on Linux or `.venv\Scripts\python.exe -m unittest test_render` on Windows for offline pipeline, frame-count and resume tests. These use tiny random weights to verify mechanics without downloading production checkpoints.
