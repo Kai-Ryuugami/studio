@@ -42,3 +42,32 @@ class NotebookTest(unittest.TestCase):
             (root / "final.mp4").touch()
             with self.assertRaises(ValueError):
                 studio.latest(base)
+
+    def test_progress_survives_colab_line_handling(self):
+        from contextlib import redirect_stdout
+        import sys
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            redirect_stdout(io.StringIO()) as log,
+        ):
+            root = Path(folder)
+            worker = root / "colab_worker.py"
+            worker.write_text(
+                """import json
+for n, msg in [(0, 'Start'), (5, 'Step 1'), (5, 'Step 2'), (99, 'Step 18'), (99, 'Assembling MP4')]:
+    print(json.dumps(dict(percent=n, message=msg)))
+""",
+                encoding="utf-8",
+            )
+            studio.run_worker(sys.executable, root, root, root)
+            self.assertNotIn("\r", log.getvalue())
+            self.assertEqual(
+                log.getvalue().splitlines(),
+                [
+                    "  0%  Start",
+                    "  5%  Step 1",
+                    " 99%  Step 18",
+                    " 99%  Assembling MP4",
+                ],
+            )

@@ -146,6 +146,7 @@ def run_worker(python, source, root, session):
         text=True,
     ) as child:
         try:
+            last_percent = None
             for line in child.stdout:
                 try:
                     event = json.loads(line)
@@ -153,11 +154,14 @@ def run_worker(python, source, root, session):
                     print(line.rstrip())
                     continue
                 if "percent" in event:
-                    print(
-                        f"{event['percent']:3}%  {event['message']}    ",
-                        end="\r",
-                        flush=True,
-                    )
+                    # A trailing carriage return erases the step in Colab output.
+                    # Limit long jobs to one line per percentage point.
+                    if (
+                        event["percent"] != last_percent
+                        or event["message"] == "Assembling MP4"
+                    ):
+                        last_percent = event["percent"]
+                        print(f"{last_percent:3}%  {event['message']}", flush=True)
                 else:
                     print(event["message"], flush=True)
             if child.wait():
