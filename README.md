@@ -12,6 +12,8 @@ Turn character art and a scene description into a **4–120 second** silent anim
 
 The badge opens the notebook in one click. Google requires you to start execution. No Node.js setup or local GPU is needed. The notebook downloads [Wan VACE 1.3B](https://huggingface.co/Wan-AI/Wan2.1-VACE-1.3B-diffusers) (about 19 GB) to the Google runtime. It encodes text before loading the video model to reduce peak memory. Draft and Studio are available. Ultra stays local.
 
+**Keep the composition** · For a complete scene illustration, enable **Opening_frame** to center-crop the first image to widescreen and use it as the starting frame. Leave it off for character sheets. Later frames may still drift.
+
 **Longer scenes** · Try 12 or 16 seconds next. For longer work, select **Save_to_Drive** before rendering to keep the input art, prompt, checkpoints and MP4 in **My Drive → Kairo Studio**. After a disconnect, select both **Save_to_Drive** and **Resume_latest** and run the form again. Only completed segments are reused. A fresh runtime downloads the weights again.
 
 **Privacy and availability** · Google processes the files in Colab. Temporary files disappear when the runtime is deleted. Drive storage is optional and needs your authorization. Free GPU availability and session length vary. A 120-second take may require multiple sessions. [Colab usage limits](https://research.google.com/colaboratory/faq.html#resource-limits)
