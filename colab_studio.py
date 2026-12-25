@@ -83,7 +83,9 @@ def setup(source, session):
     return python
 
 
-def new_take(base, uploads, scene, seconds, mood, profile, resolution):
+def new_take(
+    base, uploads, scene, seconds, mood, profile, resolution, opening_frame=False
+):
     from PIL import Image, ImageOps
 
     if not 1 <= len(uploads) <= 3:
@@ -115,6 +117,7 @@ def new_take(base, uploads, scene, seconds, mood, profile, resolution):
         "profile": profile,
         "resolution": resolution,
         "seed": secrets.randbits(32),
+        "opening_frame": opening_frame,
     }
     (root / "job.json").write_text(json.dumps(job), encoding="utf-8")
     return root
@@ -177,9 +180,18 @@ def run_worker(python, source, root, session):
                     child.kill()
 
 
-def launch(source, scene, seconds, mood, profile, resolution, save_drive, resume):
+def launch(
+    source,
+    scene,
+    seconds,
+    mood,
+    profile,
+    resolution,
+    save_drive,
+    resume,
+    opening_frame=False,
+):
     from google.colab import drive, files
-    from IPython.display import Video, display
 
     if not resume and not 1 <= len(scene.strip()) <= 2000:
         raise ValueError("Write a scene of 1–2,000 characters first.")
@@ -208,13 +220,30 @@ def launch(source, scene, seconds, mood, profile, resolution, save_drive, resume
         with tempfile.TemporaryDirectory() as temp:
             uploads = files.upload(target_dir=temp)
             root = new_take(
-                base, list(uploads.values()), scene, seconds, mood, profile, resolution
+                base,
+                list(uploads.values()),
+                scene,
+                seconds,
+                mood,
+                profile,
+                resolution,
+                opening_frame,
             )
     print("Take folder:", root)
     python = setup(source, session)
     run_worker(python, source, root, session)
-    film = root / "final.mp4"
+    deliver(root / "final.mp4", files.download)
+
+
+def deliver(film, download):
     print("\nReady. Downloading", film)
-    if film.stat().st_size < 15_000_000:
-        display(Video(filename=str(film), embed=True, width=640))
-    files.download(str(film))
+    try:
+        if film.stat().st_size < 15_000_000:
+            from IPython.display import Video, display
+
+            # Colab IPython checks the first positional argument with os.path.exists.
+            display(Video(str(film), embed=True, width=640))
+    except Exception as error:
+        print("Inline preview unavailable:", error)
+    finally:
+        download(str(film))

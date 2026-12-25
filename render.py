@@ -12,7 +12,7 @@ os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 
 import imageio_ffmpeg
-from PIL import Image
+from PIL import Image, ImageOps
 
 NEGATIVE = (
     "flicker, inconsistent costume, blurry faces, duplicate limbs, text, "
@@ -181,6 +181,11 @@ def render(root, job, loader=load_model):
     count = (length + CHUNK - 1) // CHUNK
     refs = [Image.open(f).convert("RGB") for f in sorted(root.glob("ref*.jpg"))]
     context, parts, pipe = [], [], None
+    if job.get("opening_frame"):
+        # Feed the composition through the same fixed video mask as a continuation.
+        context = [
+            ImageOps.fit(refs[0], (width, height), method=Image.Resampling.LANCZOS)
+        ]
     for i, prompt in enumerate(prompts(job, count)):
         frames = min(CHUNK, length - i * CHUNK)
         part = root / f"part{i}.mp4"
@@ -206,6 +211,8 @@ def render(root, job, loader=load_model):
         new = generate(
             pipe, refs, context, prompt, frames, profile, job["seed"] + i, progress
         )
+        if i == 0 and job.get("opening_frame"):
+            new = context + new[:-1]
         context = new[-CONTEXT:]
         strip = Image.new("RGB", (width, height * CONTEXT))
         for j, frame in enumerate(context):

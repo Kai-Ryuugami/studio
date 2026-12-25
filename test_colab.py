@@ -71,3 +71,21 @@ for n, msg in [(0, 'Start'), (5, 'Step 1'), (5, 'Step 2'), (99, 'Step 18'), (99,
                     " 99%  Assembling MP4",
                 ],
             )
+
+    def test_download_even_when_preview_fails(self):
+        from unittest.mock import Mock
+        import types
+
+        viewer = types.ModuleType("IPython.display")
+        viewer.Video = Mock(side_effect=TypeError("preview failed"))
+        viewer.display = Mock()
+        download = Mock()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.dict("sys.modules", {"IPython.display": viewer}),
+        ):
+            path = Path(folder) / "final.mp4"
+            path.touch()
+            studio.deliver(path, download)
+            viewer.Video.assert_called_once_with(str(path), embed=True, width=640)
+            download.assert_called_once_with(str(path))

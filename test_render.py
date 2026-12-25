@@ -108,6 +108,7 @@ class RenderTest(unittest.TestCase):
 
         job = dict(
             scene="Run. Jump.",
+            opening_frame=True,
             seconds=8,
             seed=1,
             mood="Action",
