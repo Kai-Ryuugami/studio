@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Kairo • Anime Studio</title
+  ><link rel="stylesheet" href="style.css" />
+  <header>
+    <strong><i>◩</i> KAIRO</strong> ANIME STUDIO
+    <span id="connection">Connecting…</span>
+  </header>
+  <main>
+    <form id="editor">
+      <h1>Direct a scene</h1>
+      <label for="design">Character design</label>
+      <div class="drop">
+        <div id="thumbs"></div>
+        <b id="pick">＋ Add character art</b
+        ><small>1–3 views · JPG, PNG, WebP · 10 MB each</small
+        ><input
+          id="design"
+          name="design"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          multiple
+          required
+        />
+      </div>
+      <label for="scene">Scene description</label
+      ><button type="button" id="example">Try example</button>
+      <textarea
+        id="scene"
+        name="scene"
+        maxlength="2000"
+        required
+        placeholder="Where is your character? What happens next?"
+      ></textarea>
+      <div class="row">
+        <label
+          >Direction<select name="mood">
+            <option>Cinema</option>
+            <option>Action</option>
+            <option>Drama</option>
+          </select></label
+        ><label
+          >Resolution<select name="resolution">
+            <option>1080p</option>
+            <option>720p</option>
+          </select></label
+        >
+      </div>
+      <button id="go" disabled>✦　Generate animation</button>
+      <small
+        >Each take sends your art and scene to Google Veo and uses paid
+        credits.</small
+      >
+      <p id="message" role="status"></p>
+    </form>
+    <section>
+      <div class="bar">SCENE MONITOR <span>16 : 9　 /　 8 SEC</span></div>
+      <div class="screen">
+        <div id="slate">KAIRO　 /　 STANDBY</div>
+        <video controls playsinline loop hidden></video>
+      </div>
+      <div class="bar">
+        <span id="info">Your animation will appear here</span
+        ><a hidden download>↓ Download MP4</a>
+      </div>
+      <h2>Take library</h2>
+      <div id="library"></div>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</html>
